@@ -43,6 +43,24 @@ export async function userCanEditPage(contentId: string): Promise<boolean> {
 }
 
 /**
+ * Raw page body (ADF) as the current user, used to see which macro instances are still on the
+ * page. Returns undefined when it cannot be read.
+ */
+export async function pageBodyAsUser(contentId: string): Promise<string | undefined> {
+  const headers = { Accept: 'application/json' };
+  let res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${contentId}?body-format=atlas_doc_format`, { headers });
+  if (res.status === 404) {
+    res = await api
+      .asUser()
+      .requestConfluence(route`/wiki/api/v2/pages/${contentId}?body-format=atlas_doc_format&get-draft=true`, { headers });
+  }
+  if (!res.ok) return undefined;
+  const data: any = await res.json();
+  const v = data.body?.atlas_doc_format?.value;
+  return typeof v === 'string' ? v : v ? JSON.stringify(v) : undefined;
+}
+
+/**
  * Filters items to those whose decision page the current user can view.
  * Caches per call so a list of decisions on the same page costs one request.
  */

@@ -3,7 +3,7 @@
 import Resolver from '@forge/resolver';
 import api, { route, webTrigger } from '@forge/api';
 import { randomBytes } from 'crypto';
-import { pageAsUser, userCanEditPage, visibleToUser } from '../adapters/confluence';
+import { pageAsUser, pageBodyAsUser, userCanEditPage, visibleToUser } from '../adapters/confluence';
 import { countJqlAsUser, issueSummariesAsUser, readNumberFieldAsUser, userCanEditIssue } from '../adapters/jira';
 import { getMetricSecret, setMetricSecret } from '../adapters/store';
 import { relatedWork } from '../adapters/graph';
@@ -96,10 +96,33 @@ async function viewFor(d: Decision, accountId: string, tz: string) {
 
 // ---------- Confluence macro ----------
 
+/**
+ * Some page types (for example live docs) give a macro a new local id after edits. If this page
+ * has a decision whose original macro instance is no longer in the page body, this macro is that
+ * decision's new home: re-point it instead of showing an empty setup form. A second macro added
+ * on purpose still gets its own decision, because the original instance is still in the body.
+ */
+async function adoptOrphan(contentId: string, localId: string): Promise<string | undefined> {
+  const onPage = (await store.all()).filter((d) => d.page.contentId === contentId && d.status !== 'RETIRED');
+  if (onPage.length === 0) return undefined;
+  const body = await pageBodyAsUser(contentId);
+  if (!body) return undefined;
+  const orphans = onPage.filter((d) => !d.page.localId || !body.includes(d.page.localId));
+  if (orphans.length !== 1) return undefined;
+  const d = orphans[0];
+  await store.withLock(d.id, async () => {
+    const prev = await store.get(d.id);
+    if (!prev) return;
+    await store.put({ ...prev, page: { ...prev.page, localId } }, prev);
+  });
+  await store.remapMacro(contentId, localId, d.id);
+  return d.id;
+}
+
 define<{ timeZone?: string }, unknown>('getMacroState', async (p, ctx) => {
   const actor = actorOf(ctx);
   const { contentId, localId } = macroIds(ctx);
-  const id = await store.idForMacro(contentId, localId);
+  const id = (await store.idForMacro(contentId, localId)) ?? (await adoptOrphan(contentId, localId));
   if (!id) {
     return { mode: 'setup', canEdit: await userCanEditPage(contentId), accountId: actor };
   }

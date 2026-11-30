@@ -76,6 +76,11 @@ export class KvsDecisionStore implements DecisionStore {
     }
   }
 
+  /** Points a macro instance at an existing decision (used when a page re-keys its macros). */
+  async remapMacro(contentId: string, localId: string, id: string): Promise<void> {
+    await kvs.set(`idx:macro:${contentId}:${localId}`, id);
+  }
+
   async releaseMacro(contentId: string, localId: string, id: string): Promise<void> {
     const key = `idx:macro:${contentId}:${localId}`;
     if ((await kvs.get<string>(key)) === id) await kvs.delete(key);
