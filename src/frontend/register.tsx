@@ -21,7 +21,7 @@ import ForgeReconciler, {
   xcss,
 } from '@forge/react';
 import type { DecisionView } from '../core/view';
-import { ActionError, ago, call, ErrorBox, StatusLozenge, useTimeZone } from './shared';
+import { ActionError, ago, call, ErrorBox, Person, StatusLozenge, useTimeZone } from './shared';
 
 interface Endpoint {
   admin: boolean;
@@ -59,7 +59,7 @@ function DecisionsTable({ decisions }: { decisions: DecisionView[] }) {
                 : `${d.tripwires.length} assumption${d.tripwires.length === 1 ? '' : 's'} holding`),
           },
           { key: 'w', content: d.issueKeys.join(', ') || '—' },
-          { key: 'o', content: <User accountId={d.ownerAccountId} /> },
+          { key: 'o', content: <Person accountId={d.ownerAccountId} /> },
           { key: 'u', content: ago(d.updatedAt) },
         ],
       }))}

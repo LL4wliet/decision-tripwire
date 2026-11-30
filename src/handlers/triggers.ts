@@ -1,8 +1,9 @@
 // Non-UI entry points: metric web trigger, hourly schedule, Jira issue-updated event.
-import { WebTriggerRequest, WebTriggerResponse } from '@forge/api';
+import { privacy, WebTriggerRequest, WebTriggerResponse } from '@forge/api';
+import { eraseAccount, mentionsAccount, storedAccounts } from '../core/privacy';
 import { bearerMatches, headerValue, parseMetricPayload } from '../core/metricPayload';
 import { getMetricSecret } from '../adapters/store';
-import { clock, engine } from './deps';
+import { clock, engine, store } from './deps';
 
 function json(statusCode: number, body: unknown): WebTriggerResponse {
   return {
@@ -59,4 +60,27 @@ export async function issueUpdated(event: IssueUpdatedEvent): Promise<void> {
   if (!key) return;
   const changed = event.changelog?.items?.map((i) => i.fieldId ?? i.field ?? '').filter(Boolean);
   await engine.onIssueUpdated(key, changed && changed.length ? changed : undefined);
+}
+
+/**
+ * Daily personal data report: asks Atlassian which stored account ids were closed and erases
+ * them from every decision. Batches of 90, the API's limit.
+ */
+export async function personalDataReport(): Promise<void> {
+  const decisions = await store.all();
+  const accounts = storedAccounts(decisions);
+  const closed: string[] = [];
+  for (let i = 0; i < accounts.length; i += 90) {
+    const updates = await privacy.reportPersonalData(accounts.slice(i, i + 90));
+    closed.push(...(updates ?? []).filter((u) => u.status === 'closed').map((u) => u.accountId));
+  }
+  for (const accountId of closed) {
+    for (const d of decisions.filter((x) => mentionsAccount(x, accountId))) {
+      await store.withLock(d.id, async () => {
+        const prev = await store.get(d.id);
+        if (prev && mentionsAccount(prev, accountId)) await store.put(eraseAccount(prev, accountId), prev);
+      });
+    }
+  }
+  console.log('[decision-tripwire] personal data report', { accounts: accounts.length, closed: closed.length });
 }

@@ -30,6 +30,7 @@ import {
   ErrorBox,
   EvidenceBanner,
   History,
+  Person,
   ReviewControls,
   StatusLozenge,
   Trend,
@@ -339,7 +340,7 @@ function DecisionCard({ state, onChange }: { state: ViewState; onChange: (s: Vie
           <Text size="small" color="color.text.subtle">
             Owner
           </Text>
-          <User accountId={view.ownerAccountId} />
+          <Person accountId={view.ownerAccountId} />
         </Inline>
       </Inline>
       <EvidenceBanner view={view} />

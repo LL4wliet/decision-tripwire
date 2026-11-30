@@ -55,6 +55,21 @@ export function useTimeZone(): string {
   return ctx?.timezone ?? 'UTC';
 }
 
+const REMOVED_ACCOUNT = 'removed-account';
+
+/** An Atlassian user, or "Former user" once their account was closed and erased. */
+export function Person({ accountId }: { accountId?: string }) {
+  if (!accountId) return null;
+  if (accountId === REMOVED_ACCOUNT) {
+    return (
+      <Text size="small" color="color.text.subtle">
+        Former user
+      </Text>
+    );
+  }
+  return <User accountId={accountId} />;
+}
+
 export function ErrorBox({ error }: { error?: ActionError }) {
   if (!error) return null;
   return (
@@ -187,7 +202,7 @@ export function History({ view }: { view: DecisionView }) {
             {e.issueKey ? ` · ${e.issueKey}` : ''}
             {e.note ? ` · “${e.note}”` : ''}
           </Text>
-          {e.by ? <User accountId={e.by} /> : null}
+          <Person accountId={e.by} />
         </Inline>
       ))}
     </Stack>

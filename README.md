@@ -95,6 +95,11 @@ graph can't be read.
 - **Rovo and MCP tools are read-only.** Asking "why did this trip?" never re-evaluates anything
   or notifies anyone.
 
+## Privacy
+
+The app stores only Atlassian account ids as personal data and erases them daily when accounts
+close. See [PRIVACY.md](PRIVACY.md).
+
 ## Architecture
 
 ```
@@ -110,7 +115,7 @@ src/frontend/    UI Kit: macro, issue panel, register
 
 ```bash
 npm install
-npm test           # 65 unit tests: core rules + engine with in-memory fakes
+npm test           # 74 unit tests: core rules + engine with in-memory fakes
 npm run typecheck
 forge lint && forge deploy && forge install
 ```

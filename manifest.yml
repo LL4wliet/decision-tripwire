@@ -37,6 +37,9 @@ modules:
     - key: hourly-check
       function: scheduled-check
       interval: hour
+    - key: daily-personal-data-report
+      function: personal-data-report
+      interval: day
 
   trigger:
     - key: on-issue-updated
@@ -120,6 +123,9 @@ modules:
       timeoutSeconds: 300
     - key: issue-updated
       handler: index.issueUpdated
+    - key: personal-data-report
+      handler: index.personalDataReport
+      timeoutSeconds: 300
     - key: list-decisions-fn
       handler: index.listDecisionsAction
     - key: get-decision-fn
