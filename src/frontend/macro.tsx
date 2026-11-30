@@ -186,7 +186,7 @@ function TripwireFields({ t, n, onChange, onRemove }: { t: TwForm; n: number; on
         {t.kind === 'DATE' ? (
           <>
             <Label labelFor={`date-${n}`}>Revisit by</Label>
-            <DatePicker id={`date-${n}`} value={t.revisitBy} onChange={(v) => set({ revisitBy: v })} />
+            <DatePicker id={`date-${n}`} placeholder="Pick a date" value={t.revisitBy} onChange={(v) => set({ revisitBy: v })} />
           </>
         ) : (
           <Inline space="space.100">

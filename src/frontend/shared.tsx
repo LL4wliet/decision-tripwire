@@ -311,9 +311,10 @@ export function ReviewControls({
                     .filter((t) => t.kind === 'DATE')
                     .map((t) => (
                       <Stack key={t.id} space="space.050">
-                        <Label labelFor={`date-${t.id}`}>New revisit date ({t.condition.toLowerCase()} today)</Label>
+                        <Label labelFor={`date-${t.id}`}>New revisit date (optional, currently {t.condition.replace(/^Revisit by /, '')})</Label>
                         <DatePicker
                           id={`date-${t.id}`}
+                          placeholder="Keep the current date"
                           value={dates[t.id] ?? ''}
                           onChange={(v: string) => setDates({ ...dates, [t.id]: v })}
                         />
