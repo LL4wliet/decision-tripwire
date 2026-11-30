@@ -1,0 +1,174 @@
+modules:
+  macro:
+    - key: decision-tripwire-macro
+      title: Decision Tripwire
+      description: Record a decision and the assumptions that would change your mind. Get told when one breaks.
+      resource: macro-ui
+      render: native
+      resolver:
+        function: resolver
+      icon: resource:static;tripwire.svg
+
+  jira:issuePanel:
+    - key: decision-tripwire-issue-panel
+      title: Decisions this relies on
+      resource: issue-panel-ui
+      render: native
+      resolver:
+        function: resolver
+      icon: resource:static;tripwire.svg
+
+  jira:globalPage:
+    - key: decision-register
+      title: Decision Register
+      resource: register-ui
+      render: native
+      resolver:
+        function: resolver
+      icon: resource:static;tripwire.svg
+
+  webtrigger:
+    - key: metric-endpoint
+      function: metric-webtrigger
+      response:
+        type: dynamic
+
+  scheduledTrigger:
+    - key: hourly-check
+      function: scheduled-check
+      interval: hour
+
+  trigger:
+    - key: issue-updated
+      function: issue-updated
+      events:
+        - avi:jira:updated:issue
+
+  rovo:agent:
+    - key: decision-keeper
+      name: Decision Keeper
+      description: Knows which engineering decisions still hold, which have tripped, and why.
+      prompt: resource:agent-prompt;decision-keeper.md
+      conversationStarters:
+        - Which decisions have tripped?
+        - Is the no-cache decision still valid?
+        - What decisions does this work item rely on?
+        - Draft a review brief for the tripped decision
+      actions:
+        - list-decisions
+        - get-decision
+        - decisions-for-issue
+
+  action:
+    - key: list-decisions
+      name: List decisions
+      function: list-decisions-fn
+      actionVerb: GET
+      description: |
+        Lists recorded engineering decisions the user can see, with their status (Holding, Tripped,
+        In review, Retired) and, for tripped ones, the one-sentence evidence of which assumption broke.
+        Use for "which decisions tripped", "what decisions do we have", "anything I need to review".
+      inputs:
+        status:
+          title: Status filter
+          type: string
+          required: false
+          description: One of tripped, holding, retired or all. Default all. "tripped" includes decisions in review.
+
+    - key: get-decision
+      name: Get decision evidence
+      function: get-decision-fn
+      actionVerb: GET
+      description: |
+        Returns one decision in full: what was decided, why, every assumption with its value at
+        decision time and now, the evidence sentence if it tripped, history, and the goals, people and
+        work affected. Use for "is X still valid", "why did X trip", "draft a review brief for X".
+      inputs:
+        decision:
+          title: Decision
+          type: string
+          required: true
+          description: The decision id, or a few words from its title such as "no cache layer".
+
+    - key: decisions-for-issue
+      name: Decisions a work item relies on
+      function: decisions-for-issue-fn
+      actionVerb: GET
+      description: |
+        Lists the decisions a Jira work item relies on and whether each still holds. Use for "what
+        does SHOP-12 depend on", "is anything this ticket relies on broken".
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: A Jira key such as SHOP-12. Leave empty to use the work item open on screen.
+
+  rovo:mcp:
+    - key: decision-tripwire-mcp
+      name: Decision Tripwire
+      tools:
+        - list-decisions
+        - get-decision
+        - decisions-for-issue
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: metric-webtrigger
+      handler: index.metricWebtrigger
+    - key: scheduled-check
+      handler: index.scheduledCheck
+      timeoutSeconds: 300
+    - key: issue-updated
+      handler: index.issueUpdated
+    - key: list-decisions-fn
+      handler: index.listDecisionsAction
+    - key: get-decision-fn
+      handler: index.getDecisionAction
+    - key: decisions-for-issue-fn
+      handler: index.decisionsForIssueAction
+
+resources:
+  - key: macro-ui
+    path: src/frontend/macro.tsx
+  - key: issue-panel-ui
+    path: src/frontend/issuePanel.tsx
+  - key: register-ui
+    path: src/frontend/register.tsx
+  - key: agent-prompt
+    path: prompts
+  - key: static
+    path: static
+
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:page:confluence
+    - read:confluence-content.permission
+    - read:graph:issue:jira
+    - read:graph:goal:atlassian
+    - read:graph:user:atlassian
+    - read:graph:page:confluence
+
+app:
+  id: ari:cloud:ecosystem::app/32b47ff5-ab03-4158-bfe0-689cf90aaa0b
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  compatibility:
+    confluence:
+      required: true
+    jira:
+      required: false
+  rovo:
+    tag: tripwire
+    description: Checks whether engineering decisions still hold and explains why one tripped.
+    keywords:
+      - decisions
+      - adr
+      - assumptions
