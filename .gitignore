@@ -50,3 +50,6 @@ Thumbs.db
 
 
 /.forge/
+
+# video build intermediates
+video/out/work/
