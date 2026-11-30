@@ -3,8 +3,8 @@
 import Resolver from '@forge/resolver';
 import api, { route, webTrigger } from '@forge/api';
 import { randomBytes } from 'crypto';
-import { canEditPage, pageAsUser, visibleToUser } from '../adapters/confluence';
-import { countJqlAsUser, issueSummariesAsUser, userCanEditIssue } from '../adapters/jira';
+import { pageAsUser, userCanEditPage, visibleToUser } from '../adapters/confluence';
+import { countJqlAsUser, issueSummariesAsUser, readNumberFieldAsUser, userCanEditIssue } from '../adapters/jira';
 import { getMetricSecret, setMetricSecret } from '../adapters/store';
 import { relatedWork } from '../adapters/graph';
 import { reaffirm, revise, startReview } from '../core/transitions';
@@ -71,8 +71,9 @@ async function loadVisible(id: string): Promise<Decision> {
   return d;
 }
 
+/** Owner or an editor of the decision page. `accountId` is always the invoking user. */
 async function canAct(d: Decision, accountId: string): Promise<boolean> {
-  return d.ownerAccountId === accountId || canEditPage(d.page.contentId, accountId);
+  return d.ownerAccountId === accountId || userCanEditPage(d.page.contentId);
 }
 
 async function requireActor(d: Decision, accountId: string) {
@@ -100,7 +101,7 @@ define<{ timeZone?: string }, unknown>('getMacroState', async (p, ctx) => {
   const { contentId, localId } = macroIds(ctx);
   const id = await store.idForMacro(contentId, localId);
   if (!id) {
-    return { mode: 'setup', canEdit: await canEditPage(contentId, actor), accountId: actor };
+    return { mode: 'setup', canEdit: await userCanEditPage(contentId), accountId: actor };
   }
   const d = await loadVisible(id);
   return { mode: 'view', ...(await viewFor(d, actor, safeTimeZone(p.timeZone))) };
@@ -109,19 +110,24 @@ define<{ timeZone?: string }, unknown>('getMacroState', async (p, ctx) => {
 define<{ draft: DecisionDraft; timeZone?: string }, unknown>('createDecision', async (p, ctx) => {
   const actor = actorOf(ctx);
   const { contentId, localId } = macroIds(ctx);
-  if (!(await canEditPage(contentId, actor))) throw new DomainError('You need edit access to this page.');
+  if (!(await userCanEditPage(contentId))) throw new DomainError('You need edit access to this page.');
   if (await store.idForMacro(contentId, localId)) throw new DomainError('This macro already holds a decision.');
 
   const draft: DecisionDraft = { ...p.draft, issueKeys: (p.draft?.issueKeys ?? []).map((k) => k.trim().toUpperCase()).filter(Boolean) };
   const problems = validateDraft(draft);
-  // Run JQL as the author once so typos are caught now, not at 3 a.m. by the schedule.
-  for (const [i, t] of (draft.tripwires ?? []).entries()) {
-    if (t.source?.kind === 'JQL_COUNT' && problems.length === 0) {
+  if (problems.length === 0) {
+    // Everything the app will later read or write as itself is first checked as the author, so a
+    // page editor cannot use the app to reach Jira data or issues they could not reach themselves.
+    for (const [i, t] of draft.tripwires.entries()) {
       try {
-        await countJqlAsUser(t.source.jql);
+        if (t.source.kind === 'JQL_COUNT') await countJqlAsUser(t.source.jql);
+        if (t.source.kind === 'ISSUE_FIELD') await readNumberFieldAsUser(t.source.issueKey, t.source.fieldId);
       } catch (e) {
-        problems.push(`Tripwire ${i + 1}: ${e instanceof Error ? e.message : 'JQL failed'}`);
+        problems.push(`Tripwire ${i + 1}: ${e instanceof Error ? e.message : 'could not read the source'}`);
       }
+    }
+    for (const key of draft.issueKeys) {
+      if (!(await userCanEditIssue(key))) problems.push(`You need edit access to ${key} to link it.`);
     }
   }
   if (problems.length) throw new DomainError('Please fix these before saving.', problems);
@@ -134,7 +140,15 @@ define<{ draft: DecisionDraft; timeZone?: string }, unknown>('createDecision', a
     page: { contentId, localId, title: page?.title, url: page?.url, spaceKey: page?.spaceId },
     now: clock.now(),
   });
-  await store.put(decision);
+  if (!(await store.claimMacro(contentId, localId, decision.id))) {
+    throw new DomainError('This macro already holds a decision. Reload the page.');
+  }
+  try {
+    await store.put(decision);
+  } catch (e) {
+    await store.releaseMacro(contentId, localId, decision.id).catch(() => undefined);
+    throw e;
+  }
   // Take the baseline for pull-based tripwires right away.
   const checked = await engine.check(decision.id).catch(() => ({ decision }));
   return { mode: 'view', ...(await viewFor(checked.decision, actor, safeTimeZone(p.timeZone))) };
@@ -144,7 +158,8 @@ define<{ draft: DecisionDraft; timeZone?: string }, unknown>('createDecision', a
 
 define<{ id: string; timeZone?: string }, unknown>('checkNow', async (p, ctx) => {
   const actor = actorOf(ctx);
-  await loadVisible(p.id);
+  // Checking writes observations and can notify Jira, so it is an authorised action.
+  await requireActor(await loadVisible(p.id), actor);
   const r = await engine.check(p.id);
   return viewFor(r.decision, actor, safeTimeZone(p.timeZone));
 });
@@ -216,12 +231,11 @@ define<{ timeZone?: string }, unknown>('getIssueState', async (p, ctx) => {
   const linked = (await Promise.all(linkedIds.map((id) => store.get(id)))).filter((d): d is Decision => Boolean(d));
   const visibleLinked = await visibleToUser(linked, (d) => d.page.contentId);
   const all = (await store.all()).filter((d) => d.status !== 'RETIRED' && !d.issueKeys.includes(issueKey));
-  const candidates = await visibleToUser(all.slice(0, 50), (d) => d.page.contentId);
+  const candidates = (await visibleToUser(all, (d) => d.page.contentId)).slice(0, 50);
   return {
     issueKey,
     canEdit: await userCanEditIssue(issueKey),
     linked: visibleLinked.map((d) => toView(d, now, tz)),
-    hiddenCount: linked.length - visibleLinked.length,
     candidates: candidates.map((d) => ({ id: d.id, title: d.title })),
     accountId: actor,
   };

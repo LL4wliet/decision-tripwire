@@ -8,7 +8,6 @@ interface PanelState {
   issueKey: string;
   canEdit: boolean;
   linked: DecisionView[];
-  hiddenCount: number;
   candidates: Array<{ id: string; title: string }>;
 }
 
@@ -66,11 +65,6 @@ function App() {
             ) : null}
           </Inline>
         ))}
-      {state.hiddenCount > 0 ? (
-        <Text size="small" color="color.text.subtle">
-          {state.hiddenCount} more linked decision(s) are on pages you can't view.
-        </Text>
-      ) : null}
       {state.canEdit && state.candidates.length ? (
         <Inline space="space.100" alignBlock="center">
           <Select

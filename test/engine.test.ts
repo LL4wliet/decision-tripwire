@@ -143,6 +143,29 @@ describe('Engine', () => {
     expect(store.data.get('d1')!.openTrip?.label).toBe('Open checkout-perf bugs');
   });
 
+  it('reports decisions whose update failed so the web trigger can ask for a retry', async () => {
+    const { engine, store } = setup();
+    store.withLock = async () => {
+      throw new Error('Busy');
+    };
+    const r = await engine.ingestMetric(sample(248, 'e1'));
+    expect(r.failed).toBe(1);
+  });
+
+  it('issue update samples only the tripwire on the changed issue and field', async () => {
+    const d = noCacheDecision({
+      tripwires: [
+        { label: 'A', source: { kind: 'ISSUE_FIELD', issueKey: 'SHOP-1', fieldId: 'customfield_1' }, op: 'lt', threshold: 100 },
+        { label: 'B', source: { kind: 'ISSUE_FIELD', issueKey: 'SHOP-2', fieldId: 'customfield_2' }, op: 'lt', threshold: 100 },
+      ],
+    });
+    const { engine, store } = setup(d);
+    await engine.onIssueUpdated('SHOP-1', ['customfield_1']);
+    const [a, b] = store.data.get('d1')!.tripwires;
+    expect(a.lastSuccess?.value).toBe(7);
+    expect(b.last).toBeUndefined();
+  });
+
   it('issue update re-checks only ISSUE_FIELD tripwires on that issue', async () => {
     const d = noCacheDecision({
       tripwires: [

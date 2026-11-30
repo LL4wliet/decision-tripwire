@@ -83,5 +83,6 @@ export function tripSentence(trip: Trip, issueKeys: string[], timeZone = 'UTC'):
 }
 
 export function evidenceSentence(d: Decision, timeZone = 'UTC'): string | undefined {
-  return d.openTrip ? tripSentence(d.openTrip, d.issueKeys, timeZone) : undefined;
+  if (!d.openTrip) return undefined;
+  return d.openTrip.sentence ?? tripSentence(d.openTrip, d.issueKeys, timeZone);
 }

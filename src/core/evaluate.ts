@@ -1,4 +1,5 @@
 import { holds } from './compare';
+import { tripSentence } from './evidence';
 import {
   Decision,
   DecisionEvent,
@@ -24,6 +25,11 @@ export interface ApplyResult {
  */
 export function applyObservation(tw: Tripwire, obs: Observation): ApplyResult {
   if (obs.sampleId && tw.seenSampleIds.includes(obs.sampleId)) {
+    return { tripwire: tw, duplicate: true };
+  }
+  // An observation older than the latest one we hold (a delayed webhook) must not replace
+  // current evidence or move the live streak.
+  if (tw.last && Date.parse(obs.at) < Date.parse(tw.last.at)) {
     return { tripwire: tw, duplicate: true };
   }
   const seenSampleIds = obs.sampleId
@@ -137,6 +143,7 @@ export function evaluateDecision(
       const first = tripwires.find((tw) => tw.state === 'BREACHED');
       if (first) {
         newTrip = openTrip(first, newTripId(), nowIso);
+        newTrip = { ...newTrip, sentence: tripSentence(newTrip, next.issueKeys) };
         next = {
           ...next,
           status: 'TRIPPED',

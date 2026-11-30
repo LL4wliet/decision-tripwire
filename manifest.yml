@@ -146,7 +146,6 @@ permissions:
     - write:jira-work
     - read:jira-user
     - read:page:confluence
-    - read:confluence-content.permission
     - read:graph:issue:jira
     - read:graph:goal:atlassian
     - read:graph:user:atlassian

@@ -79,7 +79,10 @@ function tripwireProblems(t: TripwireDraft, n: number): string[] {
       if (!FIELD_ID_RE.test(s.fieldId ?? '')) p.push(`${where}: field id is not valid.`);
       break;
     case 'DATE':
-      if (!Number.isFinite(Date.parse(s.revisitBy ?? ''))) p.push(`${where}: revisit date is not valid.`);
+      // An instant with an explicit offset, so the deadline means the same moment for everyone.
+      if (!/(Z|[+-]\d{2}:?\d{2})$/.test(s.revisitBy ?? '') || !Number.isFinite(Date.parse(s.revisitBy ?? ''))) {
+        p.push(`${where}: revisit date must be an ISO instant with a time zone offset.`);
+      }
       break;
     default:
       p.push(`${where}: unknown source.`);

@@ -28,12 +28,17 @@ export class Engine {
   }
 
   /** Reads current values for the pull-based tripwires of a decision. Never throws. */
-  async observe(d: Decision, kinds: SourceKind[] = PULLED): Promise<Record<string, Observation>> {
+  async observe(
+    d: Decision,
+    kinds: SourceKind[] = PULLED,
+    only?: (tw: Decision['tripwires'][number]) => boolean,
+  ): Promise<Record<string, Observation>> {
     const now = this.deps.clock.now();
     const out: Record<string, Observation> = {};
     await Promise.all(
       d.tripwires.map(async (tw) => {
         if (!kinds.includes(tw.source.kind)) return;
+        if (only && !only(tw)) return;
         const at = now.toISOString();
         try {
           switch (tw.source.kind) {
@@ -89,8 +94,12 @@ export class Engine {
   }
 
   /** Pull-based check of one decision ("Check now", schedule). */
-  check(id: string, kinds: SourceKind[] = PULLED): Promise<CheckOutcome> {
-    return this.apply(id, (d) => this.observe(d, kinds));
+  check(
+    id: string,
+    kinds: SourceKind[] = PULLED,
+    only?: (tw: Decision['tripwires'][number]) => boolean,
+  ): Promise<CheckOutcome> {
+    return this.apply(id, (d) => this.observe(d, kinds, only));
   }
 
   /** Scheduled run over every live decision. One failure never stops the rest. */
@@ -101,7 +110,9 @@ export class Engine {
     let failed = 0;
     for (const d of all) {
       if (d.status === 'RETIRED') continue;
-      if (!d.tripwires.some((tw) => PULLED.includes(tw.source.kind))) continue;
+      const pendingNotify =
+        d.status === 'TRIPPED' && d.openTrip !== undefined && d.issueKeys.some((k) => !d.openTrip?.notified[k]);
+      if (!pendingNotify && !d.tripwires.some((tw) => PULLED.includes(tw.source.kind))) continue;
       try {
         const r = await this.check(d.id);
         checked += 1;
@@ -115,10 +126,13 @@ export class Engine {
   }
 
   /** Metric push from the web trigger. Unknown metric keys are rejected, not stored. */
-  async ingestMetric(sample: MetricSample): Promise<{ known: boolean; decisions: number; duplicates: number; tripped: string[] }> {
+  async ingestMetric(
+    sample: MetricSample,
+  ): Promise<{ known: boolean; decisions: number; duplicates: number; tripped: string[]; failed: number }> {
     const ids = await this.deps.store.idsForMetric(sample.metric);
-    if (ids.length === 0) return { known: false, decisions: 0, duplicates: 0, tripped: [] };
+    if (ids.length === 0) return { known: false, decisions: 0, duplicates: 0, tripped: [], failed: 0 };
     let duplicates = 0;
+    let failed = 0;
     const tripped: string[] = [];
     for (const id of ids) {
       try {
@@ -134,10 +148,13 @@ export class Engine {
         duplicates += r.duplicates;
         if (r.tripped) tripped.push(id);
       } catch (e) {
+        failed += 1;
         this.log(`metric ingest failed for ${id}`, errorText(e));
       }
     }
-    return { known: true, decisions: ids.length, duplicates, tripped };
+    // Callers must answer with a retryable error when failed > 0; retries are safe because the
+    // producer id deduplicates decisions that already took the sample.
+    return { known: true, decisions: ids.length, duplicates, tripped, failed };
   }
 
   /** Jira issue changed: re-check ISSUE_FIELD tripwires that read it. */
@@ -147,14 +164,14 @@ export class Engine {
     for (const id of ids) {
       const d = await this.deps.store.get(id);
       if (!d || d.status === 'RETIRED') continue;
-      const relevant = d.tripwires.some(
-        (tw) =>
-          tw.source.kind === 'ISSUE_FIELD' &&
-          tw.source.issueKey === issueKey &&
-          (!changedFieldIds || changedFieldIds.includes(tw.source.fieldId)),
-      );
-      if (!relevant) continue;
-      await this.check(id, ['ISSUE_FIELD']);
+      const matches = (tw: Decision['tripwires'][number]) =>
+        tw.source.kind === 'ISSUE_FIELD' &&
+        tw.source.issueKey === issueKey &&
+        (!changedFieldIds || changedFieldIds.includes(tw.source.fieldId));
+      if (!d.tripwires.some(matches)) continue;
+      // Only the tripwires on the changed issue and field are sampled, so unrelated updates
+      // never advance another tripwire's breach streak.
+      await this.check(id, ['ISSUE_FIELD'], matches);
       n += 1;
     }
     return n;
@@ -170,7 +187,7 @@ export class Engine {
     for (const issueKey of d.issueKeys) {
       if (notified[issueKey]) continue;
       try {
-        const existing = await this.deps.jira.findTripComment(issueKey, trip.tripId);
+        const existing = await this.deps.jira.findTripComment(issueKey, trip.tripId, trip.openedAt);
         notified[issueKey] = existing ?? (await this.deps.jira.addComment(issueKey, tripCommentAdf(d, trip, d.page.url)));
       } catch (e) {
         this.log(`comment on ${issueKey} failed`, errorText(e));

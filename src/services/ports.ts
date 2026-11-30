@@ -20,7 +20,7 @@ export interface JiraPort {
   readNumberField(issueKey: string, fieldId: string): Promise<number | null>;
   addComment(issueKey: string, adfBody: unknown): Promise<string>;
   /** Id of an existing comment carrying this trip's marker, if one was already posted. */
-  findTripComment(issueKey: string, tripId: string): Promise<string | undefined>;
+  findTripComment(issueKey: string, tripId: string, since?: string): Promise<string | undefined>;
 }
 
 export interface Clock {

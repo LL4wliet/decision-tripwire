@@ -91,7 +91,7 @@ export function toView(d: Decision, now: Date, timeZone = 'UTC'): DecisionView {
 }
 
 /** Compact shape for Rovo / MCP: plain sentences an agent can quote. */
-export function toAgentSummary(d: Decision, now: Date) {
+export function toAgentSummary(d: Decision, now: Date, visibleIssueKeys: string[] = d.issueKeys) {
   const v = toView(d, now);
   return {
     id: v.id,
@@ -108,7 +108,7 @@ export function toAgentSummary(d: Decision, now: Date) {
       dataStatus: t.state === 'UNKNOWN' ? `error: ${t.error ?? 'unknown'}` : t.freshness.toLowerCase(),
       brokeThisDecision: t.isTripCause,
     })),
-    reliedOnBy: v.issueKeys,
+    reliedOnBy: v.issueKeys.filter((k) => visibleIssueKeys.includes(k)),
     decisionRecord: v.pageUrl,
     supersededBy: v.supersededBy,
     lastChanged: v.updatedAt,

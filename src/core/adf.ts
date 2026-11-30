@@ -28,7 +28,7 @@ export function tripCommentAdf(d: Decision, trip: Trip, pageUrl: string | undefi
               title,
             ],
           },
-          { type: 'paragraph', content: [text(tripSentence(trip, d.issueKeys))] },
+          { type: 'paragraph', content: [text(trip.sentence ?? tripSentence(trip, d.issueKeys))] },
           {
             type: 'paragraph',
             content: [

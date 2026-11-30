@@ -51,12 +51,20 @@ export function reaffirm(d: Decision, input: ReaffirmInput, now: Date): Decision
     const t = input.thresholds?.[tw.id];
     if (t === undefined) return tw;
     if (!Number.isFinite(t)) throw new DomainError(`Threshold for "${tw.label}" must be a number.`);
+    if (tw.source.kind === 'DATE') {
+      return { ...tw, source: { kind: 'DATE' as const, revisitBy: new Date(t).toISOString() }, holdsWhile: { ...tw.holdsWhile, threshold: t } };
+    }
     return { ...tw, holdsWhile: { ...tw.holdsWhile, threshold: t } };
   });
 
   const failing: string[] = [];
   for (const tw of tripwires) {
-    const value = tw.source.kind === 'DATE' ? now.getTime() : tw.lastSuccess?.value;
+    // The latest observation must hold: a good reading followed by a source error is not proof.
+    if (tw.source.kind !== 'DATE' && tw.last && (tw.last.error !== undefined || tw.last.value === null)) {
+      failing.push(`${tw.label}: the latest check failed (${tw.last.error ?? 'no value'})`);
+      continue;
+    }
+    const value = tw.source.kind === 'DATE' ? now.getTime() : tw.last?.value;
     if (value === undefined || value === null) {
       failing.push(`${tw.label}: no data yet`);
     } else if (!holds(tw.holdsWhile, value)) {

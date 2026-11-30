@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   ButtonGroup,
+  DatePicker,
   DynamicTable,
   Form,
   Heading,
@@ -30,6 +31,7 @@ import {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import type { DecisionView, TripwireView } from '../core/view';
+import { startOfDayIn } from '../core/time';
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string; details?: string[] };
 
@@ -247,6 +249,7 @@ export function ReviewControls({
   const [note, setNote] = useState('');
   const [link, setLink] = useState('');
   const [thresholds, setThresholds] = useState<Record<string, string>>({});
+  const [dates, setDates] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ActionError>();
 
@@ -270,6 +273,7 @@ export function ReviewControls({
   const numericThresholds = () => {
     const out: Record<string, number> = {};
     for (const [id, v] of Object.entries(thresholds)) if (v.trim() !== '') out[id] = Number(v);
+    for (const [id, v] of Object.entries(dates)) if (v) out[id] = Date.parse(startOfDayIn(v, tz));
     return out;
   };
 
@@ -303,6 +307,18 @@ export function ReviewControls({
                   <Text>
                     Keep the decision. Every assumption must hold today, so if a limit changed, set the new limit here.
                   </Text>
+                  {view.tripwires
+                    .filter((t) => t.kind === 'DATE')
+                    .map((t) => (
+                      <Stack key={t.id} space="space.050">
+                        <Label labelFor={`date-${t.id}`}>New revisit date ({t.condition.toLowerCase()} today)</Label>
+                        <DatePicker
+                          id={`date-${t.id}`}
+                          value={dates[t.id] ?? ''}
+                          onChange={(v: string) => setDates({ ...dates, [t.id]: v })}
+                        />
+                      </Stack>
+                    ))}
                   {view.tripwires
                     .filter((t) => t.kind !== 'DATE')
                     .map((t) => (

@@ -21,6 +21,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import type { DecisionView } from '../core/view';
 import type { DecisionDraft, TripwireDraft } from '../core/validate';
+import { startOfDayIn } from '../core/time';
 import {
   ActionError,
   Affected,
@@ -90,7 +91,7 @@ const emptyTw = (): TwForm => ({
   threshold: '',
 });
 
-function toDraftTripwire(t: TwForm): TripwireDraft {
+function toDraftTripwire(t: TwForm, timeZone: string): TripwireDraft {
   const threshold = t.threshold.trim() === '' ? NaN : Number(t.threshold);
   switch (t.kind) {
     case 'METRIC':
@@ -105,7 +106,8 @@ function toDraftTripwire(t: TwForm): TripwireDraft {
         threshold,
       };
     case 'DATE':
-      return { label: t.label || 'Revisit date', source: { kind: 'DATE', revisitBy: t.revisitBy ? `${t.revisitBy}T00:00:00Z` : '' } };
+      // The chosen day starts at local midnight for the person setting it, stored as an instant.
+      return { label: t.label || 'Revisit date', source: { kind: 'DATE', revisitBy: t.revisitBy ? startOfDayIn(t.revisitBy, timeZone) : '' } };
   }
 }
 
@@ -252,7 +254,7 @@ function Setup({ state, onCreated }: { state: SetupState; onCreated: (s: State) 
       rationale,
       ownerAccountId: owner,
       issueKeys: issues.split(/[\s,]+/).filter(Boolean),
-      tripwires: tws.map(toDraftTripwire),
+      tripwires: tws.map((t) => toDraftTripwire(t, tz)),
     };
     try {
       onCreated(await call<State>('createDecision', { draft, timeZone: tz }));
@@ -313,11 +315,11 @@ function DecisionCard({ state, onChange }: { state: ViewState; onChange: (s: Vie
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ActionError>();
 
-  const checkNow = async () => {
+  const refresh = async (action: 'getDecision' | 'checkNow') => {
     setBusy(true);
     setError(undefined);
     try {
-      const r = await call<Omit<ViewState, 'mode'>>('checkNow', { id: view.id, timeZone: tz });
+      const r = await call<Omit<ViewState, 'mode'>>(action, { id: view.id, timeZone: tz });
       onChange({ mode: 'view', ...r });
     } catch (e) {
       setError(e as ActionError);
@@ -354,9 +356,14 @@ function DecisionCard({ state, onChange }: { state: ViewState; onChange: (s: Vie
       <History view={view} />
       <ErrorBox error={error} />
       <Inline space="space.100" alignBlock="center">
-        <Button appearance="subtle" onClick={checkNow} isDisabled={busy}>
-          {busy ? 'Checking…' : 'Check now'}
+        <Button appearance="subtle" onClick={() => refresh('getDecision')} isDisabled={busy}>
+          Refresh
         </Button>
+        {canAct ? (
+          <Button appearance="subtle" onClick={() => refresh('checkNow')} isDisabled={busy}>
+            {busy ? 'Checking…' : 'Check sources now'}
+          </Button>
+        ) : null}
         <Text size="small" color="color.text.subtle">
           Updated {ago(view.updatedAt)}
         </Text>

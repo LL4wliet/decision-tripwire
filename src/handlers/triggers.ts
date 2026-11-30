@@ -32,6 +32,9 @@ export async function metricWebtrigger(req: WebTriggerRequest): Promise<WebTrigg
   if (!r.known) {
     return json(404, { error: `No decision watches metric "${parsed.sample.metric}". Nothing was stored.` });
   }
+  if (r.failed > 0) {
+    return json(503, { error: 'Some decisions could not be updated. Retry with the same id.', failed: r.failed });
+  }
   return json(202, {
     accepted: true,
     metric: parsed.sample.metric,

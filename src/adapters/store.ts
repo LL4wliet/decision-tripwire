@@ -7,6 +7,7 @@
 //   idx:field:<ISSUE-KEY>              -> string[] decision ids (ISSUE_FIELD sources)
 //   idx:macro:<contentId>:<localId>    -> decision id
 //   lock:<name>                        -> short-lived lock marker (TTL)
+import { randomUUID } from 'crypto';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { Decision } from '../core/types';
 import { DecisionStore } from '../services/ports';
@@ -14,6 +15,11 @@ import { DecisionStore } from '../services/ports';
 const DECISION = 'decision:';
 const LOCK_TTL_SECONDS = 30;
 const LOCK_WAIT_MS = 15_000;
+
+interface Lease {
+  owner: string;
+  expiresAt: number;
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,7 +43,9 @@ export class KvsDecisionStore implements DecisionStore {
   }
 
   async put(next: Decision, prev?: Decision): Promise<void> {
-    await kvs.set(DECISION + next.id, next);
+    // Indexes are written before the decision. If an index write fails the decision keeps its
+    // previous state, so a retry recomputes the same diff instead of skipping the missing entry.
+    // A stale index entry is harmless: readers load the decision and re-check it.
     const changes: Array<[string, { added: string[]; removed: string[] }]> = [
       ['idx:metric:', diff(metricKeys(prev), metricKeys(next))],
       ['idx:issue:', diff(prev?.issueKeys ?? [], next.issueKeys)],
@@ -52,9 +60,25 @@ export class KvsDecisionStore implements DecisionStore {
         }
       });
     }
-    if (!prev && next.page.localId) {
-      await kvs.set(`idx:macro:${next.page.contentId}:${next.page.localId}`, next.id);
+    await kvs.set(DECISION + next.id, next);
+  }
+
+  /**
+   * Atomically claims a macro instance for a new decision id. Returns false if another save
+   * already claimed it, so two concurrent saves can never create two decisions for one macro.
+   */
+  async claimMacro(contentId: string, localId: string, id: string): Promise<boolean> {
+    try {
+      await kvs.set(`idx:macro:${contentId}:${localId}`, id, { keyPolicy: 'FAIL_IF_EXISTS' });
+      return true;
+    } catch {
+      return false;
     }
+  }
+
+  async releaseMacro(contentId: string, localId: string, id: string): Promise<void> {
+    const key = `idx:macro:${contentId}:${localId}`;
+    if ((await kvs.get<string>(key)) === id) await kvs.delete(key);
   }
 
   private async addToIndex(key: string, id: string) {
@@ -98,14 +122,29 @@ export class KvsDecisionStore implements DecisionStore {
     return kvs.get<string>(`idx:macro:${contentId}:${localId}`);
   }
 
+  /**
+   * Lease-style lock: { owner, expiresAt } written with FAIL_IF_EXISTS. A lease whose holder died
+   * is reclaimed once expiresAt passes (we do not rely on when the platform purges TTL keys), and
+   * release only deletes the lock if we still own it. Work under the lock is bounded well below
+   * LOCK_TTL_SECONDS (engine: at most 5 sources + 20 comments).
+   */
   async withLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
     const key = 'lock:' + name;
+    const owner = randomUUID();
     const deadline = Date.now() + LOCK_WAIT_MS;
     for (let attempt = 0; ; attempt++) {
+      const lease: Lease = { owner, expiresAt: Date.now() + LOCK_TTL_SECONDS * 1000 };
       try {
-        await kvs.set(key, Date.now(), { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: LOCK_TTL_SECONDS, unit: 'SECONDS' } });
+        await kvs.set(key, lease, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: LOCK_TTL_SECONDS * 2, unit: 'SECONDS' } });
         break;
-      } catch (e) {
+      } catch {
+        const held = await kvs.get<Lease>(key).catch(() => undefined);
+        if (held && typeof held === 'object' && held.expiresAt < Date.now()) {
+          // Expired lease from a dead invocation: remove it if it is still that same lease.
+          const again = await kvs.get<Lease>(key).catch(() => undefined);
+          if (again && again.owner === held.owner) await kvs.delete(key).catch(() => undefined);
+          continue;
+        }
         if (Date.now() > deadline) throw new Error(`Busy: ${name} is being updated, try again.`);
         await sleep(150 + Math.min(attempt, 10) * 100);
       }
@@ -113,7 +152,8 @@ export class KvsDecisionStore implements DecisionStore {
     try {
       return await fn();
     } finally {
-      await kvs.delete(key).catch(() => undefined);
+      const held = await kvs.get<Lease>(key).catch(() => undefined);
+      if (held && held.owner === owner) await kvs.delete(key).catch(() => undefined);
     }
   }
 }

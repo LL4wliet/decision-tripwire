@@ -2,6 +2,7 @@
 // never re-evaluates or notifies anyone. Results are filtered to decisions whose record the
 // asking user can view in Confluence.
 import { visibleToUser } from '../adapters/confluence';
+import { issueSummariesAsUser } from '../adapters/jira';
 import { relatedWork } from '../adapters/graph';
 import { Decision } from '../core/types';
 import { ISSUE_KEY_RE } from '../core/validate';
@@ -19,6 +20,16 @@ async function visible(decisions: Decision[]): Promise<Decision[]> {
   return visibleToUser(decisions, (d) => d.page.contentId);
 }
 
+/** Linked issue keys the asking user can see in Jira, so agents never reveal hidden work. */
+async function visibleKeys(decisions: Decision[]): Promise<string[]> {
+  const keys = [...new Set(decisions.flatMap((d) => d.issueKeys))];
+  const seen: string[] = [];
+  for (let i = 0; i < keys.length; i += 50) {
+    seen.push(...(await issueSummariesAsUser(keys.slice(i, i + 50))).map((x) => x.key));
+  }
+  return seen;
+}
+
 const STATUS_FILTER: Record<string, Decision['status'][]> = {
   tripped: ['TRIPPED', 'IN_REVIEW'],
   holding: ['HOLDING'],
@@ -30,10 +41,11 @@ export async function listDecisionsAction(payload: ActionPayload) {
   const filter = STATUS_FILTER[str(payload.status).toLowerCase()] ?? STATUS_FILTER.all;
   const now = clock.now();
   const decisions = (await visible(await store.all())).filter((d) => filter.includes(d.status));
+  const keys = await visibleKeys(decisions.slice(0, 25));
   return {
     count: decisions.length,
     decisions: decisions.slice(0, 25).map((d) => {
-      const s = toAgentSummary(d, now);
+      const s = toAgentSummary(d, now, keys);
       return { id: s.id, title: s.title, status: s.status, evidence: s.evidence, reliedOnBy: s.reliedOnBy, decisionRecord: s.decisionRecord };
     }),
   };
@@ -57,9 +69,13 @@ export async function getDecisionAction(payload: ActionPayload) {
   if (ranked.length === 0) return { error: `No decision you can see matches "${q}".` };
   const d = ranked[0];
   const affected = await relatedWork(d, payload.context?.cloudId).catch(() => undefined);
+  const keys = await visibleKeys([d]);
   return {
-    ...toAgentSummary(d, clock.now()),
-    history: d.history.slice(0, 10).map((e) => ({ what: e.type, when: e.at, note: e.note, issue: e.issueKey })),
+    ...toAgentSummary(d, clock.now(), keys),
+    history: d.history
+      .filter((e) => !e.issueKey || keys.includes(e.issueKey))
+      .slice(0, 10)
+      .map((e) => ({ what: e.type, when: e.at, note: e.note, issue: e.issueKey })),
     affected: affected && {
       source: affected.source,
       goalsAtRisk: affected.goals.map((g) => g.name),
@@ -77,9 +93,9 @@ export async function decisionsForIssueAction(payload: ActionPayload) {
   const decisions = (await Promise.all(ids.map((id) => store.get(id)))).filter((d): d is Decision => Boolean(d));
   const now = clock.now();
   const shown = await visible(decisions);
+  const keys = await visibleKeys(shown);
   return {
     issueKey,
-    reliesOn: shown.map((d) => toAgentSummary(d, now)),
-    hiddenBecauseNoAccess: decisions.length - shown.length,
+    reliesOn: shown.map((d) => toAgentSummary(d, now, keys)),
   };
 }

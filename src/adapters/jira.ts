@@ -33,8 +33,11 @@ export async function countJql(requester: Requester, jql: string): Promise<numbe
     const data = await readJson(res, 'Jira search');
     count += (data.issues ?? []).length;
     nextPageToken = data.isLast === false ? data.nextPageToken : undefined;
-  } while (nextPageToken && count < LIMITS.jqlCountCap);
-  return Math.min(count, LIMITS.jqlCountCap);
+    if (count > LIMITS.jqlCountCap || (nextPageToken && count >= LIMITS.jqlCountCap)) {
+      throw new Error(`More than ${LIMITS.jqlCountCap} issues match; narrow the JQL so the count is exact.`);
+    }
+  } while (nextPageToken);
+  return count;
 }
 
 export class AppJira implements JiraPort {
@@ -64,13 +67,22 @@ export class AppJira implements JiraPort {
     return String(data.id);
   }
 
-  async findTripComment(issueKey: string, tripId: string): Promise<string | undefined> {
-    const res = await this.r.requestJira(route`/rest/api/3/issue/${issueKey}/comment?orderBy=-created&maxResults=50`, {
-      headers: { Accept: 'application/json' },
-    });
-    const data = await readJson(res, `Reading comments of ${issueKey}`);
-    const hit = (data.comments ?? []).find((c: any) => adfHasTripMarker(c.body, tripId));
-    return hit ? String(hit.id) : undefined;
+  async findTripComment(issueKey: string, tripId: string, since?: string): Promise<string | undefined> {
+    const sinceMs = since ? Date.parse(since) - 60_000 : 0;
+    for (let startAt = 0; startAt < 1000; startAt += 100) {
+      const res = await this.r.requestJira(
+        route`/rest/api/3/issue/${issueKey}/comment?orderBy=-created&maxResults=100&startAt=${String(startAt)}`,
+        { headers: { Accept: 'application/json' } },
+      );
+      const data = await readJson(res, `Reading comments of ${issueKey}`);
+      const comments: any[] = data.comments ?? [];
+      const hit = comments.find((c) => adfHasTripMarker(c.body, tripId));
+      if (hit) return String(hit.id);
+      const oldest = comments[comments.length - 1];
+      // Newest first: once we pass the trip's opening time, the marker cannot be further back.
+      if (comments.length < 100 || (oldest?.created && Date.parse(oldest.created) < sinceMs)) return undefined;
+    }
+    return undefined;
   }
 }
 
@@ -112,6 +124,18 @@ export async function userCanEditIssue(issueKey: string): Promise<boolean> {
   if (!res.ok) return false;
   const data: any = await res.json();
   return Boolean(data.permissions?.EDIT_ISSUES?.havePermission);
+}
+
+/** Reads a numeric field as the current user, throwing when they cannot see the issue. */
+export async function readNumberFieldAsUser(issueKey: string, fieldId: string): Promise<number | null> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=${fieldId}`, {
+    headers: { Accept: 'application/json' },
+  });
+  const data = await readJson(res, `Reading ${issueKey}`);
+  if (!data.fields || !(fieldId in data.fields)) throw new Error(`${issueKey} has no field ${fieldId}.`);
+  const v = data.fields[fieldId];
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
 }
 
 /** Validates JQL as the current user by running it. Returns the count or throws. */

@@ -10,9 +10,12 @@ export interface PageInfo {
 
 /** The page as the current user sees it, or undefined when they cannot view it. */
 export async function pageAsUser(contentId: string): Promise<PageInfo | undefined> {
-  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${contentId}`, {
-    headers: { Accept: 'application/json' },
-  });
+  const headers = { Accept: 'application/json' };
+  let res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${contentId}`, { headers });
+  if (res.status === 404) {
+    // Macros also render in the editor on pages that were never published.
+    res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${contentId}?get-draft=true`, { headers });
+  }
   if (!res.ok) return undefined;
   const data: any = await res.json();
   const base: string | undefined = data._links?.base;
@@ -25,16 +28,18 @@ export async function pageAsUser(contentId: string): Promise<PageInfo | undefine
   };
 }
 
-/** Whether accountId may edit the page. Asked as the app so we can check any user. */
-export async function canEditPage(contentId: string, accountId: string): Promise<boolean> {
-  const res = await api.asApp().requestConfluence(route`/wiki/rest/api/content/${contentId}/permission/check`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subject: { type: 'user', identifier: accountId }, operation: 'update' }),
+/**
+ * Whether the invoking user may edit the page, asked as that user (no admin rights needed).
+ * Throws on API failure so callers can tell "denied" from "could not check".
+ */
+export async function userCanEditPage(contentId: string): Promise<boolean> {
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${contentId}/operations`, {
+    headers: { Accept: 'application/json' },
   });
-  if (!res.ok) return false;
+  if (res.status === 403 || res.status === 404) return false;
+  if (!res.ok) throw new Error(`Could not check page permissions (${res.status}).`);
   const data: any = await res.json();
-  return Boolean(data.hasPermission);
+  return (data.operations ?? []).some((o: any) => o.operation === 'update' && o.targetType === 'page');
 }
 
 /**

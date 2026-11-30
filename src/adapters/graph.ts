@@ -86,9 +86,27 @@ function jiraLinks(issues: Array<{ key: string; links: any[] }>): RelatedWork['r
   return out.slice(0, 25);
 }
 
+async function childIssues(keys: string[]): Promise<RelatedWork['relatedIssues']> {
+  if (keys.length === 0) return [];
+  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jql: `parent in (${keys.map((k) => `"${k}"`).join(',')})`, fields: ['summary', 'parent'], maxResults: 25 }),
+  });
+  if (!res.ok) return [];
+  const data: any = await res.json();
+  return (data.issues ?? []).map((i: any) => ({
+    key: i.key,
+    summary: i.fields?.summary ?? '',
+    relation: 'is the parent of',
+    viaIssue: i.fields?.parent?.key ?? '',
+  }));
+}
+
 export async function relatedWork(d: Decision, cloudId?: string): Promise<RelatedWork> {
   const issues = await issueIds(d.issueKeys);
-  const relatedIssues = jiraLinks(issues);
+  // Keys come from our own validated store (ISSUE_KEY_RE), and only the visible ones are reused.
+  const relatedIssues = [...jiraLinks(issues), ...(await childIssues(issues.map((i) => i.key)))].slice(0, 25);
   const warnings: string[] = [];
 
   if (!cloudId) {

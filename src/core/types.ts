@@ -54,6 +54,7 @@ export interface Trip {
   baseline: number | null;
   observed: number | null;
   notified: Record<string, string>; // issueKey -> Jira comment id
+  sentence?: string; // evidence sentence frozen when the trip opened (UTC dates)
   closedAt?: string;
   resolution?: 'REAFFIRMED' | 'REVISED';
 }
@@ -119,7 +120,7 @@ export const LIMITS = {
   jql: 1000,
   history: 50,
   samples: 20,
-  seenSampleIds: 20,
+  seenSampleIds: 200,
   closedTrips: 10,
   jqlCountCap: 1000,
   payloadBytes: 4096,
