@@ -51,6 +51,7 @@ const POLL_FOR_MS = 5 * 60_000;
 type Kind = 'METRIC' | 'JQL_COUNT' | 'ISSUE_FIELD' | 'DATE';
 
 interface TwForm {
+  uid: number; // stable row identity, so removing a row never shifts typed text between rows
   kind: Kind;
   label: string;
   metricKey: string;
@@ -79,7 +80,9 @@ const OP_OPTIONS = [
   { label: 'stays different from (≠)', value: 'neq' },
 ];
 
+let nextUid = 1;
 const emptyTw = (): TwForm => ({
+  uid: nextUid++,
   kind: 'METRIC',
   label: '',
   metricKey: '',
@@ -144,18 +147,18 @@ function TripwireFields({ t, n, onChange, onRemove }: { t: TwForm; n: number; on
         {t.kind !== 'DATE' ? (
           <>
             <Label labelFor={`label-${n}`}>Name of the assumption</Label>
-            <Textfield id={`label-${n}`} placeholder="Checkout p95 latency" value={t.label} onChange={(e) => set({ label: val(e) })} />
+            <Textfield id={`label-${n}`} placeholder="Checkout p95 latency" defaultValue={t.label} onChange={(e) => set({ label: val(e) })} />
           </>
         ) : null}
         {t.kind === 'METRIC' ? (
           <Inline space="space.100">
             <Stack space="space.050" grow="fill">
               <Label labelFor={`mk-${n}`}>Metric key</Label>
-              <Textfield id={`mk-${n}`} placeholder="checkout.p95_ms" value={t.metricKey} onChange={(e) => set({ metricKey: val(e) })} />
+              <Textfield id={`mk-${n}`} placeholder="checkout.p95_ms" defaultValue={t.metricKey} onChange={(e) => set({ metricKey: val(e) })} />
             </Stack>
             <Stack space="space.050">
               <Label labelFor={`unit-${n}`}>Unit</Label>
-              <Textfield id={`unit-${n}`} placeholder="ms" value={t.unit} onChange={(e) => set({ unit: val(e) })} />
+              <Textfield id={`unit-${n}`} placeholder="ms" defaultValue={t.unit} onChange={(e) => set({ unit: val(e) })} />
             </Stack>
           </Inline>
         ) : null}
@@ -166,7 +169,7 @@ function TripwireFields({ t, n, onChange, onRemove }: { t: TwForm; n: number; on
               id={`jql-${n}`}
               isMonospaced
               placeholder="project = SHOP AND labels = checkout-perf AND statusCategory != Done"
-              value={t.jql}
+              defaultValue={t.jql}
               onChange={(e: any) => set({ jql: val(e) })}
             />
             <HelperMessage>Counted every hour. Avoid currentUser(): checks don't run as you.</HelperMessage>
@@ -176,11 +179,11 @@ function TripwireFields({ t, n, onChange, onRemove }: { t: TwForm; n: number; on
           <Inline space="space.100">
             <Stack space="space.050" grow="fill">
               <Label labelFor={`ik-${n}`}>Issue key</Label>
-              <Textfield id={`ik-${n}`} placeholder="SHOP-1" value={t.issueKey} onChange={(e) => set({ issueKey: val(e) })} />
+              <Textfield id={`ik-${n}`} placeholder="SHOP-1" defaultValue={t.issueKey} onChange={(e) => set({ issueKey: val(e) })} />
             </Stack>
             <Stack space="space.050" grow="fill">
               <Label labelFor={`fid-${n}`}>Field id</Label>
-              <Textfield id={`fid-${n}`} placeholder="customfield_10016" value={t.fieldId} onChange={(e) => set({ fieldId: val(e) })} />
+              <Textfield id={`fid-${n}`} placeholder="customfield_10016" defaultValue={t.fieldId} onChange={(e) => set({ fieldId: val(e) })} />
             </Stack>
           </Inline>
         ) : null}
@@ -197,7 +200,7 @@ function TripwireFields({ t, n, onChange, onRemove }: { t: TwForm; n: number; on
             </Stack>
             <Stack space="space.050">
               <Label labelFor={`th-${n}`}>Limit</Label>
-              <Textfield id={`th-${n}`} type="number" placeholder="200" value={t.threshold} onChange={(e) => set({ threshold: val(e) })} />
+              <Textfield id={`th-${n}`} type="number" placeholder="200" defaultValue={t.threshold} onChange={(e) => set({ threshold: val(e) })} />
             </Stack>
           </Inline>
         )}
@@ -210,7 +213,7 @@ const EXAMPLE = {
   title: 'No cache layer in front of checkout',
   statement: 'We will not add Redis (or any cache) in front of the checkout service. Reads go straight to Postgres.',
   rationale: 'p95 checkout latency is ~120 ms, well inside our 200 ms SLO. A cache adds invalidation bugs on prices and stock for little gain.',
-  tripwires: [
+  tripwires: () => [
     { ...emptyTw(), kind: 'METRIC' as Kind, label: 'Checkout p95 latency', metricKey: 'checkout.p95_ms', unit: 'ms', op: 'lt', threshold: '200' },
     {
       ...emptyTw(),
@@ -234,6 +237,9 @@ function Setup({ state, onCreated }: { state: SetupState; onCreated: (s: State) 
   const [tws, setTws] = useState<TwForm[]>([emptyTw()]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ActionError>();
+  // Text inputs are uncontrolled (typing must not round-trip through the UI Kit bridge, which
+  // drops fast keystrokes). Bumping formKey remounts them so "Fill with example" shows its values.
+  const [formKey, setFormKey] = useState(0);
 
   if (!state.canEdit) {
     return <Text>No decision has been recorded in this macro yet. Someone who can edit the page can set it up.</Text>;
@@ -243,7 +249,8 @@ function Setup({ state, onCreated }: { state: SetupState; onCreated: (s: State) 
     setTitle(EXAMPLE.title);
     setStatement(EXAMPLE.statement);
     setRationale(EXAMPLE.rationale);
-    setTws(EXAMPLE.tripwires);
+    setTws(EXAMPLE.tripwires());
+    setFormKey((k) => k + 1);
   };
 
   const save = async () => {
@@ -276,19 +283,19 @@ function Setup({ state, onCreated }: { state: SetupState; onCreated: (s: State) 
       </Inline>
       <Stack space="space.050">
         <Label labelFor="title">Title</Label>
-        <Textfield id="title" placeholder="No cache layer in front of checkout" value={title} onChange={(e: any) => setTitle(e.target.value)} />
+        <Textfield key={`title-${formKey}`} id="title" placeholder="No cache layer in front of checkout" defaultValue={title} onChange={(e: any) => setTitle(e.target.value)} />
         <Label labelFor="statement">We decided</Label>
-        <TextArea id="statement" value={statement} onChange={(e: any) => setStatement(e.target.value)} />
+        <TextArea key={`statement-${formKey}`} id="statement" defaultValue={statement} onChange={(e: any) => setStatement(e.target.value)} />
         <Label labelFor="rationale">Because (optional)</Label>
-        <TextArea id="rationale" value={rationale} onChange={(e: any) => setRationale(e.target.value)} />
+        <TextArea key={`rationale-${formKey}`} id="rationale" defaultValue={rationale} onChange={(e: any) => setRationale(e.target.value)} />
         <UserPicker label="Owner" name="owner" defaultValue={state.accountId} onChange={(u: any) => u?.id && setOwner(u.id)} />
         <Label labelFor="issues">Work that relies on this decision (Jira keys, optional)</Label>
-        <Textfield id="issues" placeholder="SHOP-12, SHOP-14" value={issues} onChange={(e: any) => setIssues(e.target.value)} />
+        <Textfield id="issues" placeholder="SHOP-12, SHOP-14" defaultValue={issues} onChange={(e: any) => setIssues(e.target.value)} />
       </Stack>
       <Heading size="xsmall">Tripwires: the decision should be reviewed when one of these breaks</Heading>
       {tws.map((t, i) => (
         <TripwireFields
-          key={i}
+          key={t.uid}
           t={t}
           n={i + 1}
           onChange={(next) => setTws(tws.map((x, j) => (j === i ? next : x)))}

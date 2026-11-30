@@ -346,13 +346,13 @@ export function ReviewControls({
                           id={`th-${t.id}`}
                           type="number"
                           placeholder={`Keep ${t.threshold}`}
-                          value={thresholds[t.id] ?? ''}
+                          defaultValue={thresholds[t.id] ?? ''}
                           onChange={(e: any) => setThresholds({ ...thresholds, [t.id]: e.target.value })}
                         />
                       </Stack>
                     ))}
                   <Label labelFor="reaffirm-note">Why does the decision still stand?</Label>
-                  <TextArea id="reaffirm-note" value={note} onChange={(e: any) => setNote(e.target.value)} />
+                  <TextArea id="reaffirm-note" defaultValue={note} onChange={(e: any) => setNote(e.target.value)} />
                   <ErrorBox error={error} />
                 </Stack>
               </ModalBody>
@@ -377,9 +377,9 @@ export function ReviewControls({
                 <Stack space="space.150">
                   <Text>The decision stops being watched. Link the record that replaces it, if there is one.</Text>
                   <Label labelFor="revise-note">What changed?</Label>
-                  <TextArea id="revise-note" value={note} onChange={(e: any) => setNote(e.target.value)} />
+                  <TextArea id="revise-note" defaultValue={note} onChange={(e: any) => setNote(e.target.value)} />
                   <Label labelFor="revise-link">Replacing decision (https link, optional)</Label>
-                  <Textfield id="revise-link" value={link} onChange={(e: any) => setLink(e.target.value)} />
+                  <Textfield id="revise-link" defaultValue={link} onChange={(e: any) => setLink(e.target.value)} />
                   <ErrorBox error={error} />
                 </Stack>
               </ModalBody>
