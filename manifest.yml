@@ -39,7 +39,7 @@ modules:
       interval: hour
 
   trigger:
-    - key: issue-updated
+    - key: on-issue-updated
       function: issue-updated
       events:
         - avi:jira:updated:issue
@@ -65,9 +65,8 @@ modules:
       function: list-decisions-fn
       actionVerb: GET
       description: |
-        Lists recorded engineering decisions the user can see, with their status (Holding, Tripped,
-        In review, Retired) and, for tripped ones, the one-sentence evidence of which assumption broke.
-        Use for "which decisions tripped", "what decisions do we have", "anything I need to review".
+        Lists decisions the user can see with status (Holding, Tripped, In review, Retired) and, if tripped,
+        the evidence of which assumption broke. Use for "which decisions tripped" or "anything to review".
       inputs:
         status:
           title: Status filter
@@ -80,9 +79,8 @@ modules:
       function: get-decision-fn
       actionVerb: GET
       description: |
-        Returns one decision in full: what was decided, why, every assumption with its value at
-        decision time and now, the evidence sentence if it tripped, history, and the goals, people and
-        work affected. Use for "is X still valid", "why did X trip", "draft a review brief for X".
+        One decision in full: what and why, each assumption then vs now, trip evidence, history, and goals,
+        people and work affected. Use for "is X still valid", "why did X trip", "review brief for X".
       inputs:
         decision:
           title: Decision
@@ -165,10 +163,3 @@ app:
       required: true
     jira:
       required: false
-  rovo:
-    tag: tripwire
-    description: Checks whether engineering decisions still hold and explains why one tripped.
-    keywords:
-      - decisions
-      - adr
-      - assumptions
