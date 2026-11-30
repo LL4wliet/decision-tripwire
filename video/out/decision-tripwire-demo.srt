@@ -1,188 +1,188 @@
 1
-00:00:00,400 --> 00:00:05,582
+00:00:00,400 --> 00:00:04,807
 This is Decision Tripwire, an Atlassian Forge app for Confluence and Jira.
 
 2
-00:00:05,582 --> 00:00:09,713
+00:00:04,807 --> 00:00:08,320
 It makes your decisions tell you when they stop being true.
 
 3
-00:00:10,913 --> 00:00:16,595
+00:00:09,520 --> 00:00:14,379
 Engineering teams record decisions, like: no cache layer in front of checkout.
 
 4
-00:00:16,595 --> 00:00:21,184
+00:00:14,379 --> 00:00:18,304
 Every decision rests on assumptions that were true at the time.
 
 5
-00:00:21,184 --> 00:00:23,297
+00:00:18,304 --> 00:00:20,111
 Latency was 120 milliseconds.
 
 6
-00:00:23,297 --> 00:00:25,628
+00:00:20,111 --> 00:00:22,105
 There were two performance bugs.
 
 7
-00:00:25,628 --> 00:00:30,290
+00:00:22,105 --> 00:00:26,092
 Then the assumptions drift, nobody re-reads the decision record,
 
 8
-00:00:30,290 --> 00:00:35,608
+00:00:26,092 --> 00:00:30,640
 and months later the team pays for a decision whose premise quietly died.
 
 9
-00:00:36,808 --> 00:00:38,860
+00:00:31,840 --> 00:00:33,635
 You start in Confluence.
 
 10
-00:00:38,860 --> 00:00:43,391
+00:00:33,635 --> 00:00:37,600
 On any decision record, type slash Decision Tripwire.
 
 11
-00:00:44,591 --> 00:00:50,505
+00:00:38,800 --> 00:00:43,720
 Record what was decided, why, who owns it, and which Jira work relies on it.
 
 12
-00:00:51,705 --> 00:00:55,732
+00:00:44,920 --> 00:00:48,248
 Then the important part: what would change your mind.
 
 13
-00:00:55,732 --> 00:00:58,999
+00:00:48,248 --> 00:00:50,948
 Each tripwire is a check a machine can run.
 
 14
-00:00:58,999 --> 00:01:05,762
+00:00:50,948 --> 00:00:56,536
 A metric pushed from monitoring, a count of Jira issues, a Jira field, or a revisit date.
 
 15
-00:01:06,962 --> 00:01:11,493
+00:00:57,736 --> 00:01:01,735
 While every assumption holds, the decision shows Holding.
 
 16
-00:01:11,493 --> 00:01:15,308
+00:01:01,735 --> 00:01:05,102
 Missing or stale data shows Holding, unverified.
 
 17
-00:01:15,308 --> 00:01:17,295
+00:01:05,102 --> 00:01:06,856
 Never a misleading green.
 
 18
-00:01:18,495 --> 00:01:22,686
+00:01:08,056 --> 00:01:11,788
 Monitoring tools push numbers to a secured web trigger.
 
 19
-00:01:22,686 --> 00:01:26,267
+00:01:11,788 --> 00:01:14,978
 A retried webhook is recognised as a duplicate.
 
 20
-00:01:26,267 --> 00:01:32,058
+00:01:14,978 --> 00:01:20,135
 Then checkout latency regresses to 248 milliseconds, and the decision trips.
 
 21
-00:01:32,058 --> 00:01:37,926
+00:01:20,135 --> 00:01:25,360
 A second bad reading notifies nobody twice, and unknown metrics are rejected.
 
 22
-00:01:39,126 --> 00:01:44,609
+00:01:26,560 --> 00:01:31,509
 The decision record turns red, with one sentence of evidence.
 
 23
-00:01:44,609 --> 00:01:50,721
+00:01:31,509 --> 00:01:37,026
 Latency rose from 120 to 248 milliseconds, 48 past the agreed limit.
 
 24
-00:01:50,721 --> 00:01:53,777
+00:01:37,026 --> 00:01:39,784
 And KAN-1 relies on this decision.
 
 25
-00:01:54,977 --> 00:01:58,774
+00:01:40,984 --> 00:01:44,201
 The table shows each assumption's value at decision time,
 
 26
-00:01:58,774 --> 00:02:02,371
+00:01:44,201 --> 00:01:47,248
 its value now, and the trend against the agreed limit.
 
 27
-00:02:03,571 --> 00:02:09,764
+00:01:48,448 --> 00:01:53,704
 In Jira, the work that relies on the decision shows the same warning, in the Decisions panel.
 
 28
-00:02:10,964 --> 00:02:15,531
+00:01:54,904 --> 00:01:58,899
 And the app posts exactly one comment, mentioning the owner.
 
 29
-00:02:15,531 --> 00:02:20,402
+00:01:58,899 --> 00:02:03,160
 Each comment carries a trip marker, so retries never post twice.
 
 30
-00:02:21,602 --> 00:02:27,625
+00:02:04,360 --> 00:02:09,808
 The Decision Register in Jira lists every decision you are allowed to see, tripped ones first.
 
 31
-00:02:28,825 --> 00:02:34,767
+00:02:11,008 --> 00:02:16,433
 Admins connect monitoring here, with a webhook address and a rotating secret.
 
 32
-00:02:34,767 --> 00:02:38,393
+00:02:16,433 --> 00:02:19,744
 Datadog, Grafana, or a CI pipeline can call it.
 
 33
-00:02:39,593 --> 00:02:42,721
+00:02:20,944 --> 00:02:23,553
 The owner sees who and what relies on the decision,
 
 34
-00:02:42,721 --> 00:02:47,076
+00:02:23,553 --> 00:02:27,184
 the people who shaped it from the Teamwork Graph, and the full history.
 
 35
-00:02:48,276 --> 00:02:51,800
+00:02:28,384 --> 00:02:31,451
 To close the trip, the owner reaffirms or revises.
 
 36
-00:02:51,800 --> 00:02:55,959
+00:02:31,451 --> 00:02:35,069
 Reaffirm is only allowed once every assumption holds again,
 
 37
-00:02:55,959 --> 00:03:00,329
+00:02:35,069 --> 00:02:38,872
 optionally against a new agreed limit, and a note is required.
 
 38
-00:03:01,529 --> 00:03:07,377
+00:02:40,072 --> 00:02:44,920
 The decision is green again, for a real reason, and the reason is kept in its history.
 
 39
-00:03:08,577 --> 00:03:14,919
+00:02:46,120 --> 00:02:51,758
 For AI, a Rovo agent called Decision Keeper and an MCP server expose read-only tools.
 
 40
-00:03:14,919 --> 00:03:17,083
+00:02:51,758 --> 00:02:53,682
 Which decisions have tripped?
 
 41
-00:03:17,083 --> 00:03:19,247
+00:02:53,682 --> 00:02:55,605
 Is this decision still valid?
 
 42
-00:03:19,247 --> 00:03:21,709
+00:02:55,605 --> 00:02:57,794
 What does this work item rely on?
 
 43
-00:03:21,709 --> 00:03:27,529
+00:02:57,794 --> 00:03:02,968
 So a coding agent can check a decision before writing code that depends on it.
 
 44
-00:03:28,729 --> 00:03:35,601
+00:03:04,168 --> 00:03:10,289
 Every read is filtered by Confluence page permissions, and every write is authorised on the server.
 
 45
-00:03:35,601 --> 00:03:41,016
+00:03:10,289 --> 00:03:15,112
 Closed accounts are erased daily, and 74 automated tests cover the core rules.
 
 46
-00:03:42,216 --> 00:03:43,608
+00:03:16,312 --> 00:03:17,445
 Decision Tripwire.
 
 47
-00:03:43,608 --> 00:03:48,789
+00:03:17,445 --> 00:03:21,664
 Write down what would change your mind, and let the app keep watch.
 

@@ -3,8 +3,8 @@
 Output (in video/out/): decision-tripwire-demo.mp4 (1920x1080, narration + burned-in subtitles),
 decision-tripwire-demo.srt, and script.md.
 
-Requires: Pillow, imageio-ffmpeg (bundled ffmpeg), Windows System.Speech for narration.
-Run: python video/build.py
+Requires: Pillow, imageio-ffmpeg (bundled ffmpeg), edge-tts (neural narration).
+Run: VOICE=en-US-AndrewNeural python video/build.py   (VOICE=sapi uses the offline Windows voice)
 """
 import os
 import re
@@ -246,18 +246,27 @@ CARDS = {
 }
 
 # ---------------------------------------------------------------- narration
+VOICE = os.environ.get('VOICE', 'fr-FR-RemyMultilingualNeural')  # edge-tts neural voice; "sapi" = Windows voice
+
+
 def tts(text, path):
-    ps = (
-        "Add-Type -AssemblyName System.Speech; "
-        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        "try { $s.SelectVoice('Microsoft Zira Desktop') } catch {}; "
-        "$s.Rate = 0; "
-        f"$s.SetOutputToWaveFile('{path}'); "
-        f"$s.Speak([IO.File]::ReadAllText('{path}.txt')); $s.Dispose()"
-    )
+    """Narrates text into a WAV at path and returns its duration in seconds."""
     with open(path + '.txt', 'w', encoding='utf-8') as f:
         f.write(text)
-    subprocess.run(['powershell', '-NoProfile', '-Command', ps], check=True)
+    if VOICE == 'sapi':
+        ps = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            "try { $s.SelectVoice('Microsoft Zira Desktop') } catch {}; "
+            f"$s.SetOutputToWaveFile('{path}'); "
+            f"$s.Speak([IO.File]::ReadAllText('{path}.txt')); $s.Dispose()"
+        )
+        subprocess.run(['powershell', '-NoProfile', '-Command', ps], check=True)
+    else:
+        mp3 = path[:-4] + '.mp3'
+        subprocess.run(['python', '-m', 'edge_tts', '--voice', VOICE, '--rate', '+4%',
+                        '--file', path + '.txt', '--write-media', mp3], check=True)
+        subprocess.run([FFMPEG, '-y', '-loglevel', 'error', '-i', mp3, '-ar', '44100', '-ac', '1', path], check=True)
     with wave.open(path) as w:
         return w.getnframes() / w.getframerate()
 
